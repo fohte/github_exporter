@@ -17,12 +17,15 @@ import (
 	"github.com/ryanuber/go-glob"
 )
 
+const workflowRunRecoveryMaxAttempts = 3
+
 type workflowRunRecovery struct {
-	config config.Config
-	db     store.Store
-	logger *slog.Logger
-	client *github.Client
-	health *exporter.WorkflowRunHealth
+	config    config.Config
+	db        store.Store
+	logger    *slog.Logger
+	client    *github.Client
+	health    *exporter.WorkflowRunHealth
+	retryWait func(context.Context, time.Duration) error
 }
 
 func runWorkflowRunRecovery(ctx context.Context, cfg *config.Config, db store.Store, logger *slog.Logger, client *github.Client, health *exporter.WorkflowRunHealth) error {
@@ -100,9 +103,9 @@ func (r *workflowRunRecovery) targetRepositories(ctx context.Context) ([]*github
 
 		owner, name := parts[0], parts[1]
 		if !strings.Contains(pattern, "*") {
-			requestContext, cancel := r.requestContext(ctx)
-			repo, response, err := r.client.Repositories.Get(requestContext, owner, name)
-			cancel()
+			repo, response, err := retryWorkflowRunRecoveryGET(r, ctx, "fetch target repository", func(requestContext context.Context) (*github.Repository, *github.Response, error) {
+				return r.client.Repositories.Get(requestContext, owner, name)
+			})
 			closeGitHubResponse(response)
 			if err != nil {
 				r.recordAPIError("fetch target repository", err)
@@ -114,9 +117,9 @@ func (r *workflowRunRecovery) targetRepositories(ctx context.Context) ([]*github
 
 		options := &github.SearchOptions{ListOptions: github.ListOptions{PerPage: 100}}
 		for {
-			requestContext, cancel := r.requestContext(ctx)
-			result, response, err := r.client.Search.Repositories(requestContext, "user:"+owner, options)
-			cancel()
+			result, response, err := retryWorkflowRunRecoveryGET(r, ctx, "search target repositories", func(requestContext context.Context) (*github.RepositoriesSearchResult, *github.Response, error) {
+				return r.client.Search.Repositories(requestContext, "user:"+owner, options)
+			})
 			if err != nil {
 				closeGitHubResponse(response)
 				r.recordAPIError("search target repositories", err)
@@ -150,9 +153,9 @@ func (r *workflowRunRecovery) recoverRepository(ctx context.Context, repo *githu
 	owner, name := repo.GetOwner().GetLogin(), repo.GetName()
 	options := &github.ListOptions{PerPage: 100}
 	for {
-		requestContext, cancel := r.requestContext(ctx)
-		hooks, response, err := r.client.Repositories.ListHooks(requestContext, owner, name, options)
-		cancel()
+		hooks, response, err := retryWorkflowRunRecoveryGET(r, ctx, "list repository hooks", func(requestContext context.Context) ([]*github.Hook, *github.Response, error) {
+			return r.client.Repositories.ListHooks(requestContext, owner, name, options)
+		})
 		if err != nil {
 			closeGitHubResponse(response)
 			r.recordAPIError("list repository hooks", err)
@@ -195,9 +198,9 @@ func (r *workflowRunRecovery) recoverHook(ctx context.Context, owner, repo strin
 			return
 		}
 		options := &github.ListCursorOptions{PerPage: 100, Cursor: checkpoint.Cursor}
-		requestContext, cancel := r.requestContext(ctx)
-		deliveries, response, err := r.client.Repositories.ListHookDeliveries(requestContext, owner, repo, hookID, options)
-		cancel()
+		deliveries, response, err := retryWorkflowRunRecoveryGET(r, ctx, "list hook deliveries", func(requestContext context.Context) ([]*github.HookDelivery, *github.Response, error) {
+			return r.client.Repositories.ListHookDeliveries(requestContext, owner, repo, hookID, options)
+		})
 		if err != nil {
 			closeGitHubResponse(response)
 			if saveErr := r.db.SaveWorkflowRunRecoveryCheckpoint(checkpoint); saveErr != nil {
@@ -352,4 +355,42 @@ func (r *workflowRunRecovery) requestContext(parent context.Context) (context.Co
 		timeout = 30 * time.Second
 	}
 	return context.WithTimeout(parent, timeout)
+}
+
+func retryWorkflowRunRecoveryGET[T any](r *workflowRunRecovery, ctx context.Context, operation string, request func(context.Context) (T, *github.Response, error)) (T, *github.Response, error) {
+	var zero T
+	for attempt := 1; ; attempt++ {
+		requestContext, cancel := r.requestContext(ctx)
+		result, response, err := request(requestContext)
+		cancel()
+		if err == nil || !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil || attempt >= workflowRunRecoveryMaxAttempts {
+			return result, response, err
+		}
+
+		closeGitHubResponse(response)
+		nextAttempt := attempt + 1
+		r.logger.Warn("Retrying GitHub API request after timeout",
+			"operation", operation,
+			"attempt", nextAttempt,
+			"max_attempts", workflowRunRecoveryMaxAttempts,
+			"error", err,
+		)
+		if err := r.waitForRetry(ctx, time.Duration(attempt)*time.Second); err != nil {
+			return zero, nil, err
+		}
+	}
+}
+
+func (r *workflowRunRecovery) waitForRetry(ctx context.Context, delay time.Duration) error {
+	if r.retryWait != nil {
+		return r.retryWait(ctx, delay)
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

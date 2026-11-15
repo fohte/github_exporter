@@ -3,6 +3,7 @@
 package action
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -140,6 +142,162 @@ func TestWorkflowRunRecoveryPaginatesMatchingHookAndRedeliversOnce(t *testing.T)
 	defer mu.Unlock()
 	if len(redelivered) != 2 {
 		t.Fatalf("redelivery calls after repeated scan = %#v, want no duplicate calls", redelivered)
+	}
+}
+
+func TestWorkflowRunRecoveryRetriesTimedOutDeliveryList(t *testing.T) {
+	var (
+		mu               sync.Mutex
+		deliveryListCall int
+		redeliveryCall   int
+		retryDelays      []time.Duration
+	)
+	callbackURL := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/example-org/sample-repo":
+			writeJSON(t, w, map[string]any{
+				"id":        1,
+				"name":      "sample-repo",
+				"full_name": "example-org/sample-repo",
+				"owner":     map[string]string{"login": "example-org"},
+			})
+		case "/repos/example-org/sample-repo/hooks":
+			writeJSON(t, w, []map[string]any{
+				{"id": 11, "active": true, "events": []string{"workflow_run"}, "config": map[string]string{"url": callbackURL}},
+			})
+		case "/repos/example-org/sample-repo/hooks/11/deliveries":
+			mu.Lock()
+			deliveryListCall++
+			call := deliveryListCall
+			mu.Unlock()
+			if call == 1 {
+				<-r.Context().Done()
+				return
+			}
+			writeJSON(t, w, []map[string]any{
+				{"id": 501, "guid": "delivery-retry", "status": "failed", "event": "workflow_run"},
+			})
+		case "/repos/example-org/sample-repo/hooks/11/deliveries/501/attempts":
+			mu.Lock()
+			redeliveryCall++
+			mu.Unlock()
+			w.WriteHeader(http.StatusAccepted)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	callbackURL = server.URL + "/webhook"
+
+	db := newRecoveryTestStore(t)
+	client := newRecoveryTestClient(t, server)
+	var logOutput bytes.Buffer
+	health := exporter.NewWorkflowRunHealth(true)
+	recovery := workflowRunRecovery{
+		config: config.Config{Target: config.Target{
+			Repos:   []string{"example-org/sample-repo"},
+			Timeout: 25 * time.Millisecond,
+			WorkflowRuns: config.WorkflowRuns{Recovery: config.WorkflowRunRecovery{
+				Enabled:     true,
+				CallbackURL: callbackURL,
+			}},
+		}},
+		db:     db,
+		logger: slog.New(slog.NewTextHandler(&logOutput, nil)),
+		client: client,
+		health: health,
+		retryWait: func(_ context.Context, delay time.Duration) error {
+			retryDelays = append(retryDelays, delay)
+			return nil
+		},
+	}
+
+	recovery.runCycle(context.Background())
+
+	mu.Lock()
+	if deliveryListCall != 2 {
+		t.Errorf("delivery list calls = %d, want 2", deliveryListCall)
+	}
+	if redeliveryCall != 1 {
+		t.Errorf("redelivery calls = %d, want 1", redeliveryCall)
+	}
+	if len(retryDelays) != 1 || retryDelays[0] != time.Second {
+		t.Errorf("retry delays = %v, want [%s]", retryDelays, time.Second)
+	}
+	mu.Unlock()
+	if got := healthValue(health, exporter.WorkflowRunHealthRecoveryError); got != 0 {
+		t.Errorf("recovery_error = %v, want 0", got)
+	}
+	if !strings.Contains(logOutput.String(), `operation="list hook deliveries" attempt=2`) {
+		t.Errorf("retry warning = %q, want operation and next attempt", logOutput.String())
+	}
+}
+
+func TestWorkflowRunRecoveryStopsRetryingAfterTimedOutDeliveryList(t *testing.T) {
+	var (
+		mu               sync.Mutex
+		deliveryListCall int
+		retryDelays      []time.Duration
+	)
+	callbackURL := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/example-org/sample-repo":
+			writeJSON(t, w, map[string]any{
+				"id":        1,
+				"name":      "sample-repo",
+				"full_name": "example-org/sample-repo",
+				"owner":     map[string]string{"login": "example-org"},
+			})
+		case "/repos/example-org/sample-repo/hooks":
+			writeJSON(t, w, []map[string]any{
+				{"id": 11, "active": true, "events": []string{"workflow_run"}, "config": map[string]string{"url": callbackURL}},
+			})
+		case "/repos/example-org/sample-repo/hooks/11/deliveries":
+			mu.Lock()
+			deliveryListCall++
+			mu.Unlock()
+			<-r.Context().Done()
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	callbackURL = server.URL + "/webhook"
+
+	health := exporter.NewWorkflowRunHealth(true)
+	recovery := workflowRunRecovery{
+		config: config.Config{Target: config.Target{
+			Repos:   []string{"example-org/sample-repo"},
+			Timeout: 25 * time.Millisecond,
+			WorkflowRuns: config.WorkflowRuns{Recovery: config.WorkflowRunRecovery{
+				Enabled:     true,
+				CallbackURL: callbackURL,
+			}},
+		}},
+		db:     newRecoveryTestStore(t),
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		client: newRecoveryTestClient(t, server),
+		health: health,
+		retryWait: func(_ context.Context, delay time.Duration) error {
+			retryDelays = append(retryDelays, delay)
+			return nil
+		},
+	}
+
+	recovery.runCycle(context.Background())
+
+	mu.Lock()
+	defer mu.Unlock()
+	if deliveryListCall != workflowRunRecoveryMaxAttempts {
+		t.Errorf("delivery list calls = %d, want %d", deliveryListCall, workflowRunRecoveryMaxAttempts)
+	}
+	if len(retryDelays) != 2 || retryDelays[0] != time.Second || retryDelays[1] != 2*time.Second {
+		t.Errorf("retry delays = %v, want [%s %s]", retryDelays, time.Second, 2*time.Second)
+	}
+	if got := healthValue(health, exporter.WorkflowRunHealthRecoveryError); got != 1 {
+		t.Errorf("recovery_error = %v, want 1", got)
 	}
 }
 
