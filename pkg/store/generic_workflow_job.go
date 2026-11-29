@@ -48,6 +48,7 @@ func createOrUpdateWorkflowJob(handle *sqlx.DB, record *WorkflowJob) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("failed to prepare find: %w", err)
 	}
+	defer func() { _ = stmt.Close() }()
 
 	if err := stmt.Get(existing, record); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("failed to find record: %w", err)
