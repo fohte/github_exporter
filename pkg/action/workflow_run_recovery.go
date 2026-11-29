@@ -103,7 +103,7 @@ func (r *workflowRunRecovery) targetRepositories(ctx context.Context) ([]*github
 
 		owner, name := parts[0], parts[1]
 		if !strings.Contains(pattern, "*") {
-			repo, response, err := retryWorkflowRunRecoveryGET(r, ctx, "fetch target repository", func(requestContext context.Context) (*github.Repository, *github.Response, error) {
+			repo, response, err := retryWorkflowRunRecoveryGET(ctx, r, "fetch target repository", func(requestContext context.Context) (*github.Repository, *github.Response, error) {
 				return r.client.Repositories.Get(requestContext, owner, name)
 			})
 			closeGitHubResponse(response)
@@ -117,7 +117,7 @@ func (r *workflowRunRecovery) targetRepositories(ctx context.Context) ([]*github
 
 		options := &github.SearchOptions{ListOptions: github.ListOptions{PerPage: 100}}
 		for {
-			result, response, err := retryWorkflowRunRecoveryGET(r, ctx, "search target repositories", func(requestContext context.Context) (*github.RepositoriesSearchResult, *github.Response, error) {
+			result, response, err := retryWorkflowRunRecoveryGET(ctx, r, "search target repositories", func(requestContext context.Context) (*github.RepositoriesSearchResult, *github.Response, error) {
 				return r.client.Search.Repositories(requestContext, "user:"+owner, options)
 			})
 			if err != nil {
@@ -153,7 +153,7 @@ func (r *workflowRunRecovery) recoverRepository(ctx context.Context, repo *githu
 	owner, name := repo.GetOwner().GetLogin(), repo.GetName()
 	options := &github.ListOptions{PerPage: 100}
 	for {
-		hooks, response, err := retryWorkflowRunRecoveryGET(r, ctx, "list repository hooks", func(requestContext context.Context) ([]*github.Hook, *github.Response, error) {
+		hooks, response, err := retryWorkflowRunRecoveryGET(ctx, r, "list repository hooks", func(requestContext context.Context) ([]*github.Hook, *github.Response, error) {
 			return r.client.Repositories.ListHooks(requestContext, owner, name, options)
 		})
 		if err != nil {
@@ -198,7 +198,7 @@ func (r *workflowRunRecovery) recoverHook(ctx context.Context, owner, repo strin
 			return
 		}
 		options := &github.ListCursorOptions{PerPage: 100, Cursor: checkpoint.Cursor}
-		deliveries, response, err := retryWorkflowRunRecoveryGET(r, ctx, "list hook deliveries", func(requestContext context.Context) ([]*github.HookDelivery, *github.Response, error) {
+		deliveries, response, err := retryWorkflowRunRecoveryGET(ctx, r, "list hook deliveries", func(requestContext context.Context) ([]*github.HookDelivery, *github.Response, error) {
 			return r.client.Repositories.ListHookDeliveries(requestContext, owner, repo, hookID, options)
 		})
 		if err != nil {
@@ -357,7 +357,7 @@ func (r *workflowRunRecovery) requestContext(parent context.Context) (context.Co
 	return context.WithTimeout(parent, timeout)
 }
 
-func retryWorkflowRunRecoveryGET[T any](r *workflowRunRecovery, ctx context.Context, operation string, request func(context.Context) (T, *github.Response, error)) (T, *github.Response, error) {
+func retryWorkflowRunRecoveryGET[T any](ctx context.Context, r *workflowRunRecovery, operation string, request func(context.Context) (T, *github.Response, error)) (T, *github.Response, error) {
 	var zero T
 	for attempt := 1; ; attempt++ {
 		requestContext, cancel := r.requestContext(ctx)
