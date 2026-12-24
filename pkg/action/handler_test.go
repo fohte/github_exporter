@@ -10,12 +10,18 @@ import (
 	"time"
 
 	"github.com/google/go-github/v84/github"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/promhippie/github_exporter/pkg/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestHandlerRegistersStalledPullRequestCollectorOnlyWithQuery(t *testing.T) {
+	// handler registers into the package registry, which panics on a second registration.
+	original := registry
+	registry = prometheus.NewRegistry()
+	t.Cleanup(func() { registry = original })
+
 	calls := 0
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls++
