@@ -356,7 +356,7 @@
 	}
 </style>
 
-		<meta name="generator" content="Hugo 0.170.1">
+		<meta name="generator" content="Hugo 0.173.1">
 </head>
 
 	<body>
@@ -446,7 +446,7 @@ update the environment variables with the required credentials.</p>
 </span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l">prom/prometheus:latest</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">restart</span><span class="p">:</span><span class="w"> </span><span class="l">always</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">ports</span><span class="p">:</span><span class="w">
-</span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="m">9090</span><span class="p">:</span><span class="m">9090</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="l">9090:9090</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">volumes</span><span class="p">:</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="l">prometheus:/prometheus</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="l">./prometheus.yml:/etc/prometheus/prometheus.yml</span><span class="w">
@@ -528,7 +528,7 @@ specific repositories like the example mentioned above.</p>
 <p>If you want to secure the access to the exporter you can provide a web config.
 You just need to provide a path to the config file in order to enable the
 support for it, for details about the config format look at the
-<a href="#web-configuration">documentation</a> section:</p>
+<a href="/github_exporter/usage/#web-configuration">documentation</a> section:</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-diff" data-lang="diff"><span class="line"><span class="cl">  github_exporter:
 </span></span><span class="line"><span class="cl">    image: promhippie/github-exporter:latest
 </span></span><span class="line"><span class="cl">    restart: always
@@ -549,7 +549,7 @@ length.</p>
 <p>Make sure that the exporter is reachable on the <code>/github</code> endpoint and add the
 following environment variables, best would be to use some kind of reverse proxy
 in front of the exporter which enforces connections via HTTPS or to properly
-configure HTTPS access via <a href="#web-configuration">web configuration</a>.</p>
+configure HTTPS access via <a href="/github_exporter/usage/#web-configuration">web configuration</a>.</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-diff" data-lang="diff"><span class="line"><span class="cl">  github_exporter:
 </span></span><span class="line"><span class="cl">    image: promhippie/github-exporter:latest
 </span></span><span class="line"><span class="cl">    restart: always
@@ -563,11 +563,11 @@ configure HTTPS access via <a href="#web-configuration">web configuration</a>.</
 </span></span><span class="line"><span class="cl">      - GITHUB_EXPORTER_REPO=promhippie/example
 </span></span></code></pre></div>
 <p>After you have enabled the workflow collector and made sure that the endpoint is
-reachable by GitHub you can look at the <a href="#webhook">webhook</a> section of this
+reachable by GitHub you can look at the <a href="/github_exporter/usage/#webhook">webhook</a> section of this
 documentation to see how to configure the webhook on your GitHub organization
 or repository.</p>
 <p>If you want to use a GitHub application instead of a personal access token
-please take a look at the <a href="#application">application</a> section and add the
+please take a look at the <a href="/github_exporter/usage/#application">application</a> section and add the
 following environment variables after that:</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-diff" data-lang="diff"><span class="line"><span class="cl">  github_exporter:
 </span></span><span class="line"><span class="cl">    image: promhippie/github-exporter:latest
@@ -688,6 +688,10 @@ access the exporter at
 <dd>Enable collector for runners, defaults to <code>false</code></dd>
 <dt>GITHUB_EXPORTER_RUNNERS_LABELS</dt>
 <dd>List of labels used for runners, comma-separated list, defaults to <code>owner, id, name, os, status</code></dd>
+<dt>GITHUB_EXPORTER_STALLED_PULL_REQUESTS_QUERY</dt>
+<dd>GitHub search query for pull requests to watch, e.g. org:example, is:pr is:open is appended, enables the collector if set</dd>
+<dt>GITHUB_EXPORTER_STALLED_PULL_REQUESTS_AFTER</dt>
+<dd>Age after which an open pull request counts as stalled, defaults to <code>24h0m0s</code></dd>
 </dl>
 <h3 id="web-configuration">Web Configuration</h3>
 <p>If you want to secure the service by TLS or by some basic authentication you can
@@ -863,6 +867,10 @@ take a look at the <a href="https://github.com/prometheus/client_golang/blob/mas
 <dd>1 if the runner is busy, 0 otherwise</dd>
 <dt>github_runner_repo_online{owner, id, name, os, status}</dt>
 <dd>Static metrics of runner is online or not</dd>
+<dt>github_stalled_pull_request_created_timestamp{owner, name, pull_request}</dt>
+<dd>Timestamp of the creation of a pull request which is still open after the configured age</dd>
+<dt>github_workflow_bot_shas_per_branch_max{repo, window}</dt>
+<dd>Maximum number of distinct bot workflow run commit SHAs for any branch in the time window</dd>
 <dt>github_workflow_job_created_timestamp{owner, repo, name, title, branch, sha, identifier, run_id, run_attempt, labels, runner_id, runner_name, runner_group_id, runner_group_name, workflow_name, conclusion}</dt>
 <dd>Timestamp when the workflow job have been created</dd>
 <dt>github_workflow_job_duration_ms{owner, repo, name, title, branch, sha, identifier, run_id, run_attempt, labels, runner_id, runner_name, runner_group_id, runner_group_name, workflow_name, conclusion}</dt>
@@ -877,8 +885,6 @@ take a look at the <a href="https://github.com/prometheus/client_golang/blob/mas
 <dd>Workflow run attempt collection health state; condition values are 1 when active or healthy</dd>
 <dt>github_workflow_run_attempts_per_branch_max{repo, workflow, event, window}</dt>
 <dd>Maximum number of workflow run attempts for any branch in the time window</dd>
-<dt>github_workflow_bot_shas_per_branch_max{repo, window}</dt>
-<dd>Maximum number of distinct bot workflow run commit SHAs for any branch in the time window</dd>
 <dt>github_workflow_run_created_timestamp{owner, repo, workflow, event, name, status, branch, number, run}</dt>
 <dd>Timestamp when the workflow run have been created</dd>
 <dt>github_workflow_run_duration_ms{owner, repo, workflow, event, name, status, branch, number, run}</dt>
@@ -982,7 +988,7 @@ images, this can be done quite easy, you just need to append this block to your
 <code>kustomization.yml</code> to use this specific version:</p>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-yaml" data-lang="yaml"><span class="line"><span class="cl"><span class="nt">images</span><span class="p">:</span><span class="w">
 </span></span></span><span class="line"><span class="cl"><span class="w">  </span>- <span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l">quay.io/promhippie/github-exporter</span><span class="w">
-</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">newTag</span><span class="p">:</span><span class="w"> </span><span class="m">1.1.0</span></span></span></code></pre></div>
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">newTag</span><span class="p">:</span><span class="w"> </span><span class="l">1.1.0</span></span></span></code></pre></div>
 <p>After applying this manifest the exporter should be directly visible within your
 Prometheus instance if you are using the Prometheus Operator as these manifests
 are providing a ServiceMonitor.</p>
@@ -1150,6 +1156,8 @@ within <strong>Repository permissions</strong> set to <code>read-only</code> and
 well as <strong>Self-hosted runners</strong> within <strong>Organization permissions</strong> set to
 <code>read-only</code>. You are also able to run the exporter with lesser permissions but
 than you will loose part of the metrics like the runner or storage related.</p>
+<p>The stalled pull requests collector additionally needs <strong>Pull requests</strong> set to
+<code>read-only</code> within <strong>Repository permissions</strong> to see private repositories.</p>
 <p>Finally I have set the installation to <strong>Only for this account</strong> which seem to
 be fine as nobody else got to install the application.</p>
 <p>After the creation of the application itself you can already copy the <strong>App ID</strong>
