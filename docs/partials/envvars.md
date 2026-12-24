@@ -122,7 +122,7 @@ GITHUB_EXPORTER_RUNNERS_LABELS
 : List of labels used for runners, comma-separated list, defaults to `owner, id, name, os, status`
 
 GITHUB_EXPORTER_STALLED_PULL_REQUESTS_QUERY
-: Search query for stalled pull requests, enables the collector if set
+: GitHub search query for pull requests to watch, e.g. org:example, is:pr is:open is appended, enables the collector if set
 
 GITHUB_EXPORTER_STALLED_PULL_REQUESTS_AFTER
 : Age after which an open pull request counts as stalled, defaults to `24h0m0s`

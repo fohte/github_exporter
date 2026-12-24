@@ -31,6 +31,9 @@ well as **Self-hosted runners** within **Organization permissions** set to
 `read-only`. You are also able to run the exporter with lesser permissions but
 than you will loose part of the metrics like the runner or storage related.
 
+The stalled pull requests collector additionally needs **Pull requests** set to
+`read-only` within **Repository permissions** to see private repositories.
+
 Finally I have set the installation to **Only for this account** which seem to
 be fine as nobody else got to install the application.
 

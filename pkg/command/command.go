@@ -415,7 +415,7 @@ func RootFlags(cfg *config.Config) []cli.Flag {
 		&cli.StringFlag{
 			Name:        "collector.stalled_pull_requests.query",
 			Value:       "",
-			Usage:       "Search query for stalled pull requests, enables the collector if set",
+			Usage:       "GitHub search query for pull requests to watch, e.g. org:example, is:pr is:open is appended, enables the collector if set",
 			Sources:     cli.EnvVars("GITHUB_EXPORTER_STALLED_PULL_REQUESTS_QUERY"),
 			Destination: &cfg.Target.StalledPullRequests.Query,
 		},
