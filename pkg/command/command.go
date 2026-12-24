@@ -412,5 +412,19 @@ func RootFlags(cfg *config.Config) []cli.Flag {
 			Sources:     cli.EnvVars("GITHUB_EXPORTER_RUNNERS_LABELS"),
 			Destination: &cfg.Target.Runners.Labels,
 		},
+		&cli.StringFlag{
+			Name:        "collector.stalled_pull_requests.query",
+			Value:       "",
+			Usage:       "Search query for stalled pull requests, enables the collector if set",
+			Sources:     cli.EnvVars("GITHUB_EXPORTER_STALLED_PULL_REQUESTS_QUERY"),
+			Destination: &cfg.Target.StalledPullRequests.Query,
+		},
+		&cli.DurationFlag{
+			Name:        "collector.stalled_pull_requests.after",
+			Value:       24 * time.Hour,
+			Usage:       "Age after which an open pull request counts as stalled",
+			Sources:     cli.EnvVars("GITHUB_EXPORTER_STALLED_PULL_REQUESTS_AFTER"),
+			Destination: &cfg.Target.StalledPullRequests.After,
+		},
 	}
 }

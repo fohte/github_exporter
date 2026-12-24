@@ -58,6 +58,12 @@ type Runners struct {
 	Labels []string
 }
 
+// StalledPullRequests defines the stalled pull request specific configuration.
+type StalledPullRequests struct {
+	Query string
+	After time.Duration
+}
+
 // Target defines the target specific configuration.
 type Target struct {
 	Token        string
@@ -75,6 +81,8 @@ type Target struct {
 	WorkflowRuns WorkflowRuns
 	WorkflowJobs WorkflowJobs
 	Runners      Runners
+
+	StalledPullRequests StalledPullRequests
 }
 
 // Collector defines the collector specific configuration.

@@ -119,6 +119,19 @@ func handler(cfg *config.Config, db store.Store, logger *slog.Logger, client *gi
 		))
 	}
 
+	if cfg.Target.StalledPullRequests.Query != "" {
+		logger.Debug("StalledPullRequest collector registered")
+
+		registry.MustRegister(exporter.NewStalledPullRequestCollector(
+			logger,
+			client,
+			db,
+			requestFailures,
+			requestDuration,
+			cfg.Target,
+		))
+	}
+
 	reg := promhttp.HandlerFor(
 		registry,
 		promhttp.HandlerOpts{
