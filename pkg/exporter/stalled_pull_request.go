@@ -128,7 +128,10 @@ func (c *StalledPullRequestCollector) Collect(ch chan<- prometheus.Metric) {
 
 func (c *StalledPullRequestCollector) search(ctx context.Context) ([]*github.Issue, error) {
 	query := c.config.StalledPullRequests.Query + " is:pr is:open"
+	// shortcut: the search API returns at most 1000 results, so the oldest come first; split the query if more can be open.
 	opts := &github.SearchOptions{
+		Sort:  "created",
+		Order: "asc",
 		ListOptions: github.ListOptions{
 			PerPage: c.config.PerPage,
 		},

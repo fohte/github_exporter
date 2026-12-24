@@ -110,13 +110,16 @@ func TestStalledPullRequestCollectorReportsEveryKindOfStall(t *testing.T) {
 	collector, _ := stalledCollector(t, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/search/issues", r.URL.Path)
 		assert.Equal(t, "user:example head:copier-update/template is:pr is:open", r.URL.Query().Get("q"))
+		assert.Equal(t, "created", r.URL.Query().Get("sort"))
+		assert.Equal(t, "asc", r.URL.Query().Get("order"))
 
+		// Neither draft state nor a recent update may exclude a stalled pull request.
 		writeSearchResult(t, w, false,
-			// Conflict: left as a draft without any failing check.
+			// Conflict.
 			stalledPR(1, 72*time.Hour, map[string]any{"draft": true}),
-			// Content loss: flipped back to draft moments ago.
+			// Content loss.
 			stalledPR(2, 48*time.Hour, map[string]any{"draft": true, "updated_at": stalledNow.Format(time.RFC3339)}),
-			// CI failure: ready for review with automerge still enabled.
+			// CI failure.
 			stalledPR(3, 24*time.Hour, map[string]any{"draft": false}),
 		)
 	})
