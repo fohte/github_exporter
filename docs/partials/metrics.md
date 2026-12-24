@@ -241,6 +241,12 @@ github_runner_repo_busy{owner, id, name, os, status}
 github_runner_repo_online{owner, id, name, os, status}
 : Static metrics of runner is online or not
 
+github_stalled_pull_request_created_timestamp{owner, name, pull_request}
+: Timestamp of the creation of a pull request which is still open after the configured age
+
+github_workflow_bot_shas_per_branch_max{repo, window}
+: Maximum number of distinct bot workflow run commit SHAs for any branch in the time window
+
 github_workflow_job_created_timestamp{owner, repo, name, title, branch, sha, identifier, run_id, run_attempt, labels, runner_id, runner_name, runner_group_id, runner_group_name, workflow_name, conclusion}
 : Timestamp when the workflow job have been created
 
@@ -261,9 +267,6 @@ github_workflow_run_attempt_health{condition}
 
 github_workflow_run_attempts_per_branch_max{repo, workflow, event, window}
 : Maximum number of workflow run attempts for any branch in the time window
-
-github_workflow_bot_shas_per_branch_max{repo, window}
-: Maximum number of distinct bot workflow run commit SHAs for any branch in the time window
 
 github_workflow_run_created_timestamp{owner, repo, workflow, event, name, status, branch, number, run}
 : Timestamp when the workflow run have been created

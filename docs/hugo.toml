@@ -1,5 +1,5 @@
 baseURL = "https://promhippie.github.io/github_exporter/"
-languageCode = "en-us"
+locale = "en-us"
 title = "GitHub Exporter"
 pygmentsUseClasses = true
 
